@@ -2,12 +2,14 @@
 
 A Home Assistant OS app that imports Last.fm history into a local SQLite database and helps you rediscover forgotten albums. Its **Music** sidebar page provides a genre cloud, listening-time suggestions, album previews and playback through your existing SpotifyPlus integration.
 
+**Last.fm Pro is required for history sync and album metadata updates.** Since 1 December 2026, the Last.fm account that owns the API key must have an active Pro subscription to use `user.getRecentTracks` and `album.getInfo`. Free scrobbling does not include these read methods. Without Pro, Last.fm returns HTTP 403 / error code 33. Previously imported history and recommendations remain available locally. [Last.fm's announcement](https://support.last.fm/t/api-update-pro-will-not-be-required-to-use-scrobbling-methods/121188).
+
 ## Installation
 
 [![Add this app repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_store.svg)](https://my.home-assistant.io/redirect/supervisor_store/?repository_url=https%3A%2F%2Fgithub.com%2Fpasipasi123%2Fhomeassistant-lastfm-recommender)
 
 1. Add this repository and install **Last.fm Recommender** from the HA app store.
-2. Set your **Last.fm username** and **Last.fm API key** in the app's **Configuration** tab. The Last.fm shared secret is not needed.
+2. Set your **Last.fm username** and **Last.fm API key** in the app's **Configuration** tab. The account that owns this key needs an active **Last.fm Pro** subscription. The Last.fm shared secret is not needed.
 3. **Recommended for everyday use:** add your Spotify application's **Client ID** and **Client Secret** as `spotify_client_id` and `spotify_client_secret`. Set `spotify_market` to your Spotify account country (default `FI`). These enable automatic album-link discovery, so you can play recommendations without copying each album's link by hand.
 4. Start the app, enable **Show in sidebar**, and open **Music**. Home Assistant handles login. Restart if you change configuration later.
 5. In Music's **Settings**, choose and save your SpotifyPlus player and **Default playback device**. Each album's Play button shows its destination; expand that text to temporarily choose another device.

@@ -5,14 +5,16 @@ Version **0.3.4.6** uses Home Assistant Ingress. No dashboard YAML, configuratio
 ## Update and open Music
 
 1. Update **Last.fm Recommender** under **Settings → Apps**. If needed, open **Install app → ⋮ → Check for updates** first.
-2. In the app's **Configuration** tab, set your Last.fm username/API key. For automatic album links, **we recommend also setting Spotify Client ID/Secret** and `spotify_market` to your account country (default `FI`). Start or restart the app, then enable **Show in sidebar** on its app page.
+2. In the app's **Configuration** tab, set your Last.fm username/API key. The account that owns the key needs an active **Last.fm Pro** subscription for history and metadata updates. For automatic album links, **we recommend also setting Spotify Client ID/Secret** and `spotify_market` to your account country (default `FI`). Start or restart the app, then enable **Show in sidebar** on its app page.
 3. Select **Music** in the sidebar, or use **Open Web UI**.
 4. Open **Settings** inside Music, select your **SpotifyPlus player** from the list, and select **Save player**.
 5. In **Settings**, choose a **Default playback device** and select **Save default device**. Your existing saved destination becomes the default automatically.
 
 The player list comes from your installed SpotifyPlus integration, including entities you have renamed. The saved selection belongs to your installation and is stored in the app's database. Example documentation contains no personal entity IDs.
 
-Your existing Last.fm username, API key, history, tags and confirmed Spotify links are preserved during the update. You do not need to repeat the import. New installations require only the Last.fm username and API key in app configuration before starting.
+Your existing Last.fm username, API key, history, tags and confirmed Spotify links are preserved during the update. You do not need to repeat the import. New installations require the Last.fm username and API key in app configuration, with an active Pro subscription on the key owner's account.
+
+Last.fm made these read methods Pro-only on 1 December 2026. Without Pro, history and metadata requests return HTTP 403 / API error 33; existing local history and recommendations remain available. [Last.fm's announcement](https://support.last.fm/t/api-update-pro-will-not-be-required-to-use-scrobbling-methods/121188).
 
 Home Assistant handles login for the Music page. Do not enter your Last.fm API key, Last.fm shared secret or an HA access token in the Music page. The app uses its Supervisor-provided Core API permission to call SpotifyPlus; that credential stays on the server.
 

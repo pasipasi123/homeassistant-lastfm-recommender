@@ -3,11 +3,13 @@
 ## Install or update
 
 1. Add `https://github.com/pasipasi123/homeassistant-lastfm-recommender` to the HA app store and install **Last.fm Recommender**. Version 0.3.4.6 builds locally on your HA server.
-2. Enter your **Last.fm username** and **Last.fm API key** in app configuration. The Last.fm shared secret is not needed.
+2. Enter your **Last.fm username** and **Last.fm API key** in app configuration. The account that owns the API key must have an active **Last.fm Pro** subscription for history and album metadata reads. The Last.fm shared secret is not needed.
 3. Start the app, enable **Show in sidebar**, and open **Music** or **Open Web UI**.
 4. In Music's **Settings**, choose your SpotifyPlus player and select **Save player**.
 
 Home Assistant authenticates the Ingress page. No extra app login, dashboard YAML, custom card or manually created HA access token is required. The app receives a server-side Supervisor token and the `homeassistant_api` permission for its restricted playback client. The token is never returned to the browser or stored in the listening database.
+
+Since 1 December 2026, Last.fm requires Pro for `user.getRecentTracks` and `album.getInfo`. Free scrobbling does not grant access to these read methods. HTTP 403 / API error 33 means the API key owner needs Pro; repeated sync attempts cannot resolve it. Previously imported history and recommendations remain available locally. [Last.fm's announcement](https://support.last.fm/t/api-update-pro-will-not-be-required-to-use-scrobbling-methods/121188).
 
 Existing Last.fm settings, history, tags, checkpoints and confirmed Spotify links are preserved. The saved SpotifyPlus entity belongs to this installation and is stored in the app database. [Music setup and daily use](../homeassistant/README.md).
 
