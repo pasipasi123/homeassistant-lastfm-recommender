@@ -138,7 +138,7 @@ def make_server(address, db, worker, token, data_dir, *, home_assistant=None, in
 
             if path == "/api/status" and method == "GET":
                 self.send_json(200, {**db.status(), "running": worker.running,
-                                     "pending": worker.pending, "phase": worker.phase, "version": "0.3.4.6",
+                                     "pending": worker.pending, "phase": worker.phase, "version": "0.4.0",
                                      "spotify_configured": bool(worker.settings.spotify_client_id),
                                      "spotify_market": worker.settings.spotify_market,
                                      "enrichment_enabled": worker.settings.enrich_batch_size > 0,
@@ -148,7 +148,8 @@ def make_server(address, db, worker, token, data_dir, *, home_assistant=None, in
                                      "lastfm_batch_size": worker.settings.lastfm_batch_size,
                                      "lastfm_interval_minutes": worker.settings.lastfm_interval_minutes})
             elif path == "/api/players" and method == "GET":
-                players = home_assistant.players() if home_assistant and home_assistant.available else []
+                refresh_devices = param("refresh_devices", "false") == "true"
+                players = home_assistant.players(refresh_devices=refresh_devices) if home_assistant and home_assistant.available else []
                 selected = db.get_state("spotifyplus_entity")
                 self.send_json(200, {"players": players, "selected_entity": selected,
                                      "selected_device": db.get_state("spotify_connect_device")})

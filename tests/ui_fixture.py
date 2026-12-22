@@ -27,7 +27,7 @@ class FakeHA:
     title = None
     volume = 0.2
 
-    def players(self):
+    def players(self, *, refresh_devices=False):
         return [{"entity_id": PLAYER, "name": "Demo SpotifyPlus", "state": self.state,
                  "title": self.title, "artist": "Sufjan Stevens" if self.title else None,
                  "source": "Demo receiver", "volume_level": self.volume,

@@ -2,6 +2,8 @@
 import json
 import math
 import re
+import threading
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -22,12 +24,15 @@ class HomeAssistant:
         self._token = token
         self._base = base_url.rstrip("/")
         self._volume_step = volume_step
+        self._device_cache = {}
+        self._device_reads = set()
+        self._device_lock = threading.Lock()
 
     @property
     def available(self):
         return bool(self._token)
 
-    def _request(self, path, data=None):
+    def _request(self, path, data=None, *, timeout=30):
         if not self.available:
             raise HomeAssistantError("Home Assistant access is unavailable. Open this app on Home Assistant OS.")
         request = Request(self._base + path,
@@ -36,7 +41,7 @@ class HomeAssistant:
                                    "Content-Type": "application/json"})
         # Never retry a playback/control POST: a timeout does not prove it failed.
         try:
-            with urlopen(request, timeout=30) as response:
+            with urlopen(request, timeout=timeout) as response:
                 return json.load(response)
         except HTTPError as error:
             if error.code in (401, 403):
@@ -45,7 +50,58 @@ class HomeAssistant:
         except (URLError, TimeoutError, OSError, ValueError):
             raise HomeAssistantError("Home Assistant did not respond. Check the connection before retrying playback.") from None
 
-    def players(self):
+    def _cached_connect_devices(self, entity_id, refresh_devices):
+        # Limit service calls during frequent player/volume polls. Only one read
+        # per account can be in flight, and even manual refreshes use SpotifyPlus's cache.
+        with self._device_lock:
+            checked_at, devices = self._device_cache.get(entity_id, (float("-inf"), None))
+            interval = 5 if refresh_devices and devices is not None else 60
+            if entity_id in self._device_reads or time.monotonic() - checked_at < interval:
+                return devices or ()
+            self._device_reads.add(entity_id)
+        devices = None
+        try:
+            response = self._request("/services/spotifyplus/get_spotify_connect_devices?return_response",
+                                     {"entity_id": entity_id, "refresh": False}, timeout=5)
+            items = response["service_response"]["result"]["Items"]
+            if isinstance(items, list):
+                devices = tuple((item["Name"], item.get("Id")) for item in items
+                                if isinstance(item, dict) and isinstance(item.get("Name"), str))
+        except (HomeAssistantError, KeyError, TypeError):
+            # The service may be unavailable on older or temporarily stalled integrations.
+            pass
+        finally:
+            with self._device_lock:
+                self._device_cache[entity_id] = (time.monotonic(), devices)
+                self._device_reads.discard(entity_id)
+        return devices or ()
+
+    def _devices(self, entity_id, state, refresh_devices):
+        attributes = state.get("attributes", {})
+        sources = attributes.get("source_list")
+        if not isinstance(sources, list) or not sources:
+            sources = []
+            if state.get("state") in ("unavailable", "unknown"):
+                return sources
+            hidden = {value.casefold() for value in (attributes.get("sp_source_list_hide") or [])
+                      if isinstance(value, str)}
+            directory = self._cached_connect_devices(entity_id, refresh_devices)
+            hidden_names = {name.casefold() for name, device_id in directory
+                            if isinstance(device_id, str) and device_id.casefold() in hidden}
+            hidden.update(hidden_names)
+            sources = [name for name, _ in directory if name.casefold() not in hidden]
+            # HA can still report the active device when its source-list attribute
+            # or the cached Connect service is missing.
+            source = attributes.get("source")
+            source_id = attributes.get("sp_device_id")
+            if (state.get("state") in ("playing", "paused") and isinstance(source, str)
+                    and source.casefold() not in hidden
+                    and (not isinstance(source_id, str) or source_id.casefold() not in hidden)):
+                sources.append(source)
+        return sorted({name for name in sources
+                       if isinstance(name, str) and name.strip() and name not in ("*", "ACTIVE")})
+
+    def players(self, *, refresh_devices=False):
         # integration_entities finds SpotifyPlus players even when users rename
         # the entity so its ID no longer contains the word 'spotifyplus'.
         ids = self._request("/template", {"template": "{{ integration_entities('spotifyplus') | list | to_json }}"})
@@ -67,8 +123,7 @@ class HomeAssistant:
                            "state": state.get("state"), "source": attributes.get("source"),
                            "title": attributes.get("media_title"), "artist": attributes.get("media_artist"),
                            "volume_level": attributes.get("volume_level"),
-                           "devices": sorted({name for name in (attributes.get("source_list") or [])
-                                              if isinstance(name, str) and name.strip() and name not in ("*", "ACTIVE")})})
+                           "devices": self._devices(entity_id, state, refresh_devices)})
         return sorted(result, key=lambda player: str(player["name"]).casefold())
 
     def validate_player(self, entity_id):

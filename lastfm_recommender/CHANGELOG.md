@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Discover Spotify Connect destinations from SpotifyPlus's cached device directory when Home Assistant omits the source list. Recognize the current playing or paused device even if the directory cannot be read.
+- Cache directory reads per SpotifyPlus account for one minute and limit manual refreshes. Continue to honor hidden devices and target the user's selected destination for playback and volume controls.
+
 ## 0.3.4.6
 
 - Preserve HTTP status, safe API error categories and operation names when album requests fail. Log bounded, escaped album details without credentials or request URLs.

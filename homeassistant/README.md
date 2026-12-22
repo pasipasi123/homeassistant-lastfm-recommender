@@ -1,6 +1,6 @@
 # Music sidebar setup
 
-Version **0.3.4.6** uses Home Assistant Ingress. No dashboard YAML, configuration package, custom card, resource registration or separate Home Assistant token is required.
+Version **0.4.0** uses Home Assistant Ingress. No dashboard YAML, configuration package, custom card, resource registration or separate Home Assistant token is required.
 
 ## Update and open Music
 
@@ -36,7 +36,7 @@ Opening Music or choosing genres does not fetch a recommendation or start playba
 
 If your device is available in Spotify Connect, a separate Home Assistant power-on action is generally unnecessary: the app sends the SpotifyPlus playback request directly. If unavailable, check the device's network standby settings and whether it needs to be powered on before retrying.
 
-The selected SpotifyPlus entity represents a Spotify account. Save the physical default destination in Settings. Next to each **Play this album** button, **Playback will start on…** expands to a device dropdown. **Use for this session** changes the destination for this page until it is reloaded; **Use default** restores the saved default. Choosing a device does not start or transfer playback. The list comes from SpotifyPlus's HA source list; **Refresh devices** rereads it without a Spotify catalogue search. An unavailable destination never falls back to another device. Now playing shows the account's current source, and playback controls are disabled while it differs from the chosen destination. Changing accounts clears the destination.
+The selected SpotifyPlus entity represents a Spotify account. Save the physical default destination in Settings. Next to each **Play this album** button, **Playback will start on…** expands to a device dropdown. **Use for this session** changes the destination for this page until it is reloaded; **Use default** restores the saved default. Choosing a device does not start or transfer playback. **Refresh devices** reads SpotifyPlus's HA source list, or its cached Connect directory if the source list is missing. Now playing can also identify the current device when the directory is temporarily unavailable. An unavailable destination never falls back to another device. Now playing shows the account's current source, and playback controls are disabled while it differs from the chosen destination. Changing accounts clears the destination.
 
 ## Genre suggestions
 

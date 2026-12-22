@@ -305,7 +305,7 @@ function albumCard(album, editable = true) {
     deviceSelect.addEventListener("change", () => { deviceSelect.dataset.draft = deviceSelect.value; });
     const use = element("button", "Use for this session", deviceForm); use.type = "submit";
     const refresh = element("button", "Refresh devices", deviceForm); refresh.type = "button";
-    refresh.className = "secondary"; refresh.addEventListener("click", loadPlayers);
+    refresh.className = "secondary"; refresh.addEventListener("click", () => loadPlayers(true));
     const restore = element("button", "Use default", deviceForm); restore.type = "button";
     restore.className = "secondary";
     restore.addEventListener("click", async () => {
@@ -484,7 +484,7 @@ async function sendVolume(state) {
     }
   }
 }
-async function loadPlayers() {
+async function loadPlayers(refreshDevices = false) {
   if (!playbackAvailable) {
     $("#player-setup").textContent = "Playback is available when this app runs on Home Assistant OS with SpotifyPlus installed.";
     return;
@@ -494,7 +494,7 @@ async function loadPlayers() {
   const stateAtStart = volumeState;
   const revision = stateAtStart.revision;
   try {
-    const data = await api("api/players");
+    const data = await api(refreshDevices ? "api/players?refresh_devices=true" : "api/players");
     if (selectedPlayer !== data.selected_entity) { deviceDraft = null; temporaryDevice = null; }
     defaultDevice = data.selected_device || null;
     const effectiveDevice = temporaryDevice || defaultDevice;
@@ -575,7 +575,7 @@ $("#player-form").addEventListener("submit", async event => {
     playerDraft = null; message("SpotifyPlus player saved."); await loadPlayers();
   } catch (error) { message(error.message, true); }
 });
-$("#refresh-players").addEventListener("click", loadPlayers);
+$("#refresh-players").addEventListener("click", () => loadPlayers(true));
 $("#import-spotify-library").addEventListener("click", async () => {
   $("#import-spotify-library").disabled = true;
   try { await api("api/spotify-library", {method:"POST", body:"{}"}); message("Saved Spotify album import queued."); await status(); }
@@ -586,7 +586,7 @@ $("#import-spotify-artists").addEventListener("click", async () => {
   try { await api("api/spotify-artists", {method:"POST", body:"{}"}); message("Artist lookup queued."); await status(); }
   catch (error) { message(error.message, true); await status(); }
 });
-$("#refresh-devices").addEventListener("click", loadPlayers);
+$("#refresh-devices").addEventListener("click", () => loadPlayers(true));
 $("#device-select").addEventListener("change", event => { deviceDraft = event.target.value; });
 $("#device-form").addEventListener("submit", async event => {
   event.preventDefault();

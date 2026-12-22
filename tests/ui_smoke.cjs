@@ -91,7 +91,10 @@ const path = require('node:path');
     music.on('pageerror',error=>errors.push(error.message));
     const prefix = '/api/hassio_ingress/test-session/';
     const requests = [];
-    music.on('request',request=>requests.push({path:new URL(request.url()).pathname,headers:request.headers()}));
+    music.on('request',request=>{
+      const url = new URL(request.url());
+      requests.push({path:url.pathname,query:url.search,headers:request.headers()});
+    });
     await music.goto(`http://127.0.0.1:${ports.ingress}${prefix}`);
     await music.locator('#genres button').first().waitFor();
     await music.locator('#albums h3').waitFor({state:'attached'});
@@ -115,7 +118,8 @@ const path = require('node:path');
     await music.getByRole('button',{name:'Settings',exact:true}).click();
     // Another active device must not supply this receiver's volume or receive its controls.
     let deviceScenario='other-active';
-    await music.route('**/api/players',async route=>{
+    const playerRoute = /\/api\/players(?:\?.*)?$/;
+    await music.route(playerRoute,async route=>{
       const response=await route.fetch();
       const data=await response.json();
       data.players=data.players.map(player=>({...player,source:'Work laptop',volume_level:0.9,
@@ -124,6 +128,7 @@ const path = require('node:path');
     });
     await music.getByRole('button',{name:'Refresh devices',exact:true}).click();
     await music.waitForFunction(()=>document.querySelector('#player-state').textContent.includes('Work laptop'));
+    assert.ok(requests.some(request=>request.path.endsWith('/api/players') && request.query==='?refresh_devices=true'));
     assert.equal(await music.locator('#player-pause').isEnabled(),false);
     assert.equal(await music.locator('#player-volume-up').isEnabled(),false);
     assert.equal(await music.locator('#volume-value').innerText(),'—');
@@ -131,7 +136,7 @@ const path = require('node:path');
     await music.getByRole('button',{name:'Refresh devices',exact:true}).click();
     await music.waitForFunction(()=>document.querySelector('#device-status').textContent.includes('This device is unavailable'));
     assert.equal(await music.locator('#device-select').inputValue(),'Demo receiver');
-    await music.unroute('**/api/players');
+    await music.unroute(playerRoute);
     await music.getByRole('button',{name:'Refresh devices',exact:true}).click();
     await music.waitForFunction(()=>!document.querySelector('#player-volume-up').disabled);
     await music.getByRole('button',{name:'Settings',exact:true}).click();
@@ -502,6 +507,7 @@ const path = require('node:path');
     await music.getByRole('button',{name:'Album library',exact:true}).click();
     await music.getByRole('button',{name:'Refresh albums',exact:true}).click();
     await music.getByRole('button',{name:'Settings',exact:true}).click();
+    await music.waitForFunction(()=>document.querySelector('#spotify-artist-status').textContent.includes('5 artists checked using 20 Spotify requests'));
     assert.match(await music.locator('#spotify-artist-status').innerText(),/5 artists checked using 20 Spotify requests/);
     assert.match(await music.locator('#spotify-artist-status').innerText(),/3 albums linked; 8 need review/);
     await music.screenshot({path:'.local-data/artist-lookup-settings.png',fullPage:true,animations:'disabled'});

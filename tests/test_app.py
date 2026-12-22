@@ -318,6 +318,13 @@ class ApiTests(DatabaseCase):
         self.assertEqual(self.request("/api/player", "POST", {"entity_id": "media_player.other"})[0], 200)
         self.assertFalse(self.db.get_state("spotify_connect_device"))
 
+    def test_device_refresh_reads_the_directory_on_request(self):
+        self.assertEqual(self.request("/api/players")[0], 200)
+        self.ha.players.assert_called_once_with(refresh_devices=False)
+        self.ha.players.reset_mock()
+        self.assertEqual(self.request("/api/players?refresh_devices=true")[0], 200)
+        self.ha.players.assert_called_once_with(refresh_devices=True)
+
     def test_stale_device_controls_are_rejected(self):
         self.db.set_state("spotifyplus_entity", PLAYER)
         self.db.set_state("spotify_connect_device", "Living room")
@@ -475,15 +482,81 @@ class HomeAssistantTests(unittest.TestCase):
     def test_discovery_uses_integration_membership_instead_of_entity_name(self):
         client = HomeAssistant("supervisor-secret")
         responses = [io.BytesIO(json.dumps([PLAYER, "switch.ignore", "media_player.bad/path", "media_player.disabled"]).encode()),
-                     io.BytesIO(json.dumps({"state": "playing", "attributes": {"friendly_name": "Music"}}).encode()),
+                     io.BytesIO(json.dumps({"state": "playing", "attributes": {"friendly_name": "Music", "source_list": ["Receiver"]}}).encode()),
                      HTTPError("http://supervisor/core/api/states/media_player.disabled", 404, "Not Found", {}, None)]
         with patch("homeassistant.urlopen", side_effect=responses) as request:
             players = client.players()
         self.assertEqual(players[0]["entity_id"], PLAYER)
+        self.assertEqual(players[0]["devices"], ["Receiver"])
         self.assertEqual(request.call_count, 3)
         first = request.call_args_list[0].args[0]
         self.assertEqual(first.full_url, "http://supervisor/core/api/template")
         self.assertIn("integration_entities('spotifyplus')", json.loads(first.data)["template"])
+
+    def test_missing_source_list_uses_cached_connect_directory_for_playback(self):
+        client = HomeAssistant("secret")
+        state = {"state": "playing", "attributes": {"source": "Receiver", "volume_level": 0.32,
+                                                        "sp_source_list_hide": ["HIDDEN", "hidden-id"]}}
+        response = {"service_response": {"user_profile": {"email": "private"}, "result": {"Items": [
+            {"Name": "Receiver", "Id": "receiver-id"}, {"Name": "Laptop", "Id": "laptop-id"},
+            {"Name": "Laptop", "Id": "laptop-id"}, {"Name": "Hidden", "Id": "other-id"},
+            {"Name": "Hidden by ID", "Id": "hidden-id"}, {"Name": "*"}, {"Name": "ACTIVE"}, {}, None]}}}
+        def request(path, data=None, **options):
+            if path == "/template":
+                return [PLAYER]
+            if path.startswith("/states/"):
+                return state
+            if path.endswith("get_spotify_connect_devices?return_response"):
+                return response
+        with patch.object(client, "_request", side_effect=request) as call:
+            player = client.players()[0]
+            self.assertEqual(player["devices"], ["Laptop", "Receiver"])
+            self.assertNotIn("private", json.dumps(player))
+            client.play(PLAYER, URI, "Receiver")
+            client.control(PLAYER, "volume_up", device_id="Receiver")
+            with self.assertRaises(HomeAssistantError):
+                client.play(PLAYER, URI, "Missing")
+            directory_calls = [c for c in call.call_args_list if "get_spotify_connect_devices" in c.args[0]]
+            self.assertEqual(len(directory_calls), 1)
+            self.assertEqual(directory_calls[0].args[1], {"entity_id": PLAYER, "refresh": False})
+            call.assert_any_call("/services/spotifyplus/player_media_play_context",
+                                 {"entity_id": PLAYER, "context_uri": URI, "device_id": "Receiver"})
+            call.assert_any_call("/services/spotifyplus/player_set_volume_level",
+                                 {"entity_id": PLAYER, "device_id": "Receiver", "volume_level": 33})
+
+    def test_connect_cache_refreshes_with_rate_limits_and_is_per_player(self):
+        client = HomeAssistant("secret")
+        state = {"state": "idle", "attributes": {"source_list": []}}
+        clock = [0]
+        def directory(_path, data, **_options):
+            return {"service_response": {"result": {"Items": [{"Name": f"{data['entity_id']} {clock[0]}"}]}}}
+        with patch("homeassistant.time.monotonic", side_effect=lambda: clock[0]), \
+                patch.object(client, "_request", side_effect=directory) as request:
+            self.assertEqual(client._devices(PLAYER, state, False), [f"{PLAYER} 0"])
+            clock[0] = 4
+            self.assertEqual(client._devices(PLAYER, state, True), [f"{PLAYER} 0"])
+            self.assertEqual(client._devices("media_player.other", state, False), ["media_player.other 4"])
+            clock[0] = 5
+            self.assertEqual(client._devices(PLAYER, state, True), [f"{PLAYER} 5"])
+            clock[0] = 64
+            self.assertEqual(client._devices(PLAYER, state, False), [f"{PLAYER} 5"])
+            clock[0] = 65
+            self.assertEqual(client._devices(PLAYER, state, False), [f"{PLAYER} 65"])
+            self.assertEqual(request.call_count, 4)
+
+    def test_active_source_remains_available_if_directory_read_fails(self):
+        client = HomeAssistant("secret")
+        state = {"state": "playing", "attributes": {"source": "Receiver", "sp_device_id": "receiver-id"}}
+        with patch.object(client, "_request", side_effect=HomeAssistantError("Timeout")) as request:
+            self.assertEqual(client._devices(PLAYER, state, False), ["Receiver"])
+            state["state"] = "paused"
+            self.assertEqual(client._devices(PLAYER, state, True), ["Receiver"])
+            state["attributes"]["sp_source_list_hide"] = ["RECEIVER-ID"]
+            self.assertEqual(client._devices(PLAYER, state, False), [])
+            state["state"] = "off"
+            state["attributes"].pop("sp_source_list_hide")
+            self.assertEqual(client._devices(PLAYER, state, False), [])
+            request.assert_called_once()
 
     def test_only_fixed_spotifyplus_playback_service_is_called(self):
         client = HomeAssistant("supervisor-secret")
